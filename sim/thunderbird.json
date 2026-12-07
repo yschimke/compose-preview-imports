@@ -1,0 +1,13 @@
+{
+  "app": "thunderbird",
+  "upstream": "thunderbird/thunderbird-android",
+  "ref": "main",
+  "javaVersion": "21",
+  "tasks": [
+    ":app-thunderbird:assembleFossDebug"
+  ],
+  "apks": {
+    "phone": "app-thunderbird/build/outputs/apk/foss/debug/app-thunderbird-foss-debug.apk"
+  },
+  "notes": "Flavors (dimension app): foss / full (full adds the Google Play billing funding module). Build types debug(.debug)/daily/beta/release. Debug includes :backend:demo and :feature:autodiscovery:demo, so setting up an account with any address @example.com uses an offline demo backend with sample mail: a good no-network demo path. Real autodiscovery uses autoconfig.thunderbird.net. gradle-daemon-jvm.properties toolchainVersion=21; compiles to Java 17 bytecode. No ABI splits found. The k9mail equivalent is :app-k9mail:assembleFossDebug if wanted."
+}

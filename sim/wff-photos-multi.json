@@ -1,0 +1,14 @@
+{
+  "app": "wff-photos-multi",
+  "upstream": "android/wear-os-samples",
+  "ref": "main",
+  "directory": "WatchFaceFormat/PhotosMulti",
+  "javaVersion": "21",
+  "tasks": [
+    ":watchface:assembleDebug"
+  ],
+  "apks": {
+    "watch": "watchface/build/outputs/apk/debug/watchface-debug.apk"
+  },
+  "notes": "Standalone Gradle build (own gradlew, Gradle 9.2.1, AGP 9.0.0), single module :watchface. Resource-only WFF APK (hasCode=false, enableKotlin=false), minSdk 36. No applicationIdSuffix, default debug keystore, debug has isMinifyEnabled=true (resource-only; fine). Upstream WatchFaceFormat.yml matrix uses JDK 21 and runs `./gradlew check`. Older compileSdk (33/34/36) platforms are auto-installed by AGP if missing on the runner."
+}

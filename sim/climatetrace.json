@@ -1,0 +1,13 @@
+{
+  "app": "climatetrace",
+  "upstream": "joreilly/ClimateTraceKMP",
+  "ref": "main",
+  "javaVersion": "24",
+  "tasks": [
+    ":androidApp:assembleDebug"
+  ],
+  "apks": {
+    "phone": "androidApp/build/outputs/apk/debug/androidApp-debug.apk"
+  },
+  "notes": "No google-services. Debug has no suffix, default debug keystore. Data hosts: api.climatetrace.org (emissions), api.worldbank.org (population), tile.openstreetmap.org + nominatim.openstreetmap.org (map), people-in-space-proxy.ew.r.appspot.com (ISS position). Gradle 9.6.1."
+}

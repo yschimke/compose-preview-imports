@@ -1,0 +1,18 @@
+{
+  "app": "jetcaster",
+  "upstream": "android/compose-samples",
+  "ref": "main",
+  "directory": "Jetcaster",
+  "javaVersion": "17",
+  "tasks": [
+    ":mobile:assembleDebug",
+    ":wear:assembleDebug",
+    ":tv:assembleDebug"
+  ],
+  "apks": {
+    "phone": "mobile/build/outputs/apk/debug/mobile-debug.apk",
+    "watch": "wear/build/outputs/apk/debug/wear-debug.apk",
+    "tv": "tv/build/outputs/apk/debug/tv-debug.apk"
+  },
+  "notes": "Jetcaster from android/compose-samples on phone, Wear OS and Android TV."
+}

@@ -412,6 +412,10 @@ upstream, the Gradle tasks that assemble its APKs, and where each form factor's 
 ```
 
 `apks` keys are sim.coo.ee's devices: `phone`, `watch`, `tv`, `car`, `glimmer`, `xr`, `quest`.
+Optional fields: `directory`, the Gradle root inside the upstream (each android/compose-samples app is
+its own build); `properties`, Gradle `-P` properties as plain name/value strings; and `copy`, files the
+upstream ships that its build expects elsewhere, as `{"from", "to"}` paths inside the Gradle root
+(Home Assistant's mock `google-services.json`, as its own CI copies it).
 [`sim-app.yml`](.github/workflows/sim-app.yml) builds one app in a job with no token and no secret,
 then a separate job that runs none of its code releases the APKs to
 `yschimke/compose-preview-imports-out` as `sim-<app>-<yyyymmdd>-<sha7>-<config7>`, with the assets

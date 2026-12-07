@@ -1,0 +1,13 @@
+{
+  "app": "heron",
+  "upstream": "tunjid/heron",
+  "ref": "main",
+  "javaVersion": "21",
+  "tasks": [
+    ":androidApp:assembleDebug"
+  ],
+  "apks": {
+    "phone": "apps/androidApp/build/outputs/apk/debug/androidApp-universal-debug.apk"
+  },
+  "notes": "Heron, a Bluesky client; guest mode browses without signing in."
+}

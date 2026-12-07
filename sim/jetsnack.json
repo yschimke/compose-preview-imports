@@ -1,0 +1,14 @@
+{
+  "app": "jetsnack",
+  "upstream": "android/compose-samples",
+  "ref": "main",
+  "directory": "Jetsnack",
+  "javaVersion": "17",
+  "tasks": [
+    ":app:assembleDebug"
+  ],
+  "apks": {
+    "phone": "app/build/outputs/apk/debug/app-debug.apk"
+  },
+  "notes": "No product flavors, no ABI splits, no applicationIdSuffix on debug. Debug uses AGP default debug keystore (release signingConfig reads env vars, irrelevant for debug). Upstream CI uses JDK 17 (zulu) and runs `./gradlew assembleDebug`; AGP 9.x / Gradle 9.6 also run fine on JDK 21. compileSdk 37 with compileSdkMinor=2 (platform android-37.2): AGP auto-installs the missing platform via sdkmanager if the runner SDK lacks it. Images are local drawables (coil used with resources). Has extra 'benchmark' build type. pluginManagement lists a legacy maven.pkg.jetbrains.space repo after google/mavenCentr"
+}

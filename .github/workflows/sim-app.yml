@@ -74,6 +74,8 @@ jobs:
       tasks: ${{ steps.read.outputs.tasks }}
       apks: ${{ steps.read.outputs.apks }}
       directory: ${{ steps.read.outputs.directory }}
+      properties: ${{ steps.read.outputs.properties }}
+      copies: ${{ steps.read.outputs.copies }}
       config: ${{ steps.read.outputs.config }}
     steps:
       - name: Check out the configuration
@@ -114,6 +116,17 @@ jobs:
           jq -e '.tasks | length > 0 and all(test("^:[A-Za-z0-9_:-]+$"))' "$config" >/dev/null \
             || { echo "::error::tasks must be Gradle task paths like :app:assembleDebug"; exit 1; }
 
+          # Gradle project properties (-Pname=value), for a build that is switched by one (an ABI
+          # filter, a CI mode). Names and values are plain tokens: no spaces, quotes or flags.
+          jq -e '(.properties // {}) | (keys | all(test("^[A-Za-z][A-Za-z0-9_.-]{0,99}$")))
+                 and ([.[]] | all(type == "string" and test("^[A-Za-z0-9_.,:=/+-]{0,200}$")))' "$config" >/dev/null \
+            || { echo "::error::properties must map plain names to plain string values"; exit 1; }
+          # Files the upstream ships that its build expects elsewhere, copied before Gradle runs
+          # (Home Assistant's mock google-services.json, as its own CI does). Both ends are relative
+          # paths inside the Gradle root.
+          jq -e '(.copy // []) | all(.from and .to and ([.from, .to] | all(test("^[A-Za-z0-9_.][A-Za-z0-9_./-]{0,199}$") and (contains("..") | not))))' \
+            "$config" >/dev/null || { echo "::error::copy entries are {from, to} relative paths"; exit 1; }
+
           {
             echo "upstream=${upstream}"
             echo "ref=${ref}"
@@ -122,6 +135,8 @@ jobs:
             echo "tasks=$(jq -r '.tasks | join(" ")' "$config")"
             echo "apks=$(jq -c '.apks' "$config")"
             echo "directory=${directory}"
+            echo "properties=$(jq -r '(.properties // {}) | to_entries | map("-P\(.key)=\(.value)") | join(" ")' "$config")"
+            echo "copies=$(jq -c '.copy // []' "$config")"
             # Identifies the build configuration in the release key, so a changed configuration
             # publishes even when the upstream has not moved.
             echo "config=$(jq -cS 'del(.notes)' "$config" | sha256sum | cut -c1-7)"
@@ -164,11 +179,17 @@ jobs:
         working-directory: upstream/${{ needs.config.outputs.directory }}
         env:
           TASKS: ${{ needs.config.outputs.tasks }}
+          PROPERTIES: ${{ needs.config.outputs.properties }}
+          COPIES: ${{ needs.config.outputs.copies }}
         run: |
           set -euo pipefail
-          # TASKS is validated above as task paths alone; word-splitting it is intended.
+          jq -r '.[] | "\(.from)\t\(.to)"' <<<"$COPIES" | while IFS=$'\t' read -r from to; do
+            mkdir -p "$(dirname "$to")"
+            cp "$from" "$to"
+          done
+          # TASKS and PROPERTIES are validated above as plain tokens; word-splitting is intended.
           # shellcheck disable=SC2086
-          ./gradlew --no-daemon --stacktrace $TASKS
+          ./gradlew --no-daemon --stacktrace $PROPERTIES $TASKS
 
       - name: Collect the APKs
         env:

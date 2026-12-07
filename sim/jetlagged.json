@@ -1,0 +1,14 @@
+{
+  "app": "jetlagged",
+  "upstream": "android/compose-samples",
+  "ref": "main",
+  "directory": "JetLagged",
+  "javaVersion": "17",
+  "tasks": [
+    ":app:assembleDebug"
+  ],
+  "apks": {
+    "phone": "app/build/outputs/apk/debug/app-debug.apk"
+  },
+  "notes": "No product flavors, no ABI splits, no applicationIdSuffix on debug. Debug uses AGP default debug keystore (release signingConfig reads env vars, irrelevant for debug). Upstream CI uses JDK 17 (zulu) and runs `./gradlew assembleDebug`; AGP 9.x / Gradle 9.6 also run fine on JDK 21. compileSdk 37 with compileSdkMinor=2 (platform android-37.2): AGP auto-installs the missing platform via sdkmanager if the runner SDK lacks it. Static sample data. Has an extra 'benchmark' build type (ignored)."
+}
