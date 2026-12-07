@@ -1,0 +1,260 @@
+name: Build a simulator app
+
+# Builds ONE third-party app's APKs, one per form factor, and publishes them as a GitHub release of
+# the OUTPUT repository, yschimke/compose-preview-imports-out, where sim.coo.ee picks them up.
+#
+# sim.coo.ee is never written to from here. Its app (`PUT /admin/simulator/apps/<app>` on the box,
+# by the operator) names this release stream as its source:
+#
+#   "release": {"repository": "yschimke/compose-preview-imports-out",
+#               "phoneAsset": "<app>-phone.apk", "watchAsset": "<app>-watch.apk",
+#               "carAsset": "<app>-car.apk", "tvAsset": "<app>-tv.apk", "versions": 3}
+#
+# and sim-web fetches it on its own every 30 minutes, checking each APK against the SHA-256 GitHub
+# gives for the asset. So no sim.coo.ee credential exists in this repository, and an app reaches the
+# simulator only because its operator pointed it here.
+#
+# The security shape is import.yml's, for the same reason (docs/SECURITY.md):
+#
+#   build    — checks out the THIRD-PARTY repository and runs its Gradle build, with
+#              `permissions: contents: read` and no secret. Its only output is an uploaded artifact.
+#   publish  — downloads that artifact, checks each file is an APK, and creates the release in
+#              yschimke/compose-preview-imports-out with ARTIFACTS_TOKEN. It runs NO third-party
+#              code, and it is the only job that sees that secret.
+#
+# Every job here asks for read at most, so a caller's ceiling is `contents: read`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'Simulator app to build (sim/<app>.json).'
+        required: true
+        type: string
+      publish:
+        description: 'Create a release in compose-preview-imports-out. Off = build only.'
+        required: false
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+      publish:
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      ARTIFACTS_TOKEN:
+        required: false
+
+permissions: {}
+
+env:
+  ARTIFACT_REPOSITORY: yschimke/compose-preview-imports-out
+
+concurrency:
+  group: sim-app-${{ inputs.app }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Read-only, and no secret: this job runs the upstream's build scripts.
+    permissions:
+      contents: read
+    outputs:
+      upstream: ${{ steps.read.outputs.upstream }}
+      sha: ${{ steps.upstream.outputs.sha }}
+      keep: ${{ steps.read.outputs.keep }}
+    steps:
+      - name: Check out the configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: config
+          persist-credentials: false
+
+      - name: Read sim/${{ inputs.app }}.json
+        id: read
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          echo "$APP" | grep -Eq '^[a-z0-9][a-z0-9-]{0,62}$' || { echo "::error::bad app id '$APP'"; exit 1; }
+          config="config/sim/${APP}.json"
+          test -f "$config" || { echo "::error::${GITHUB_REF_NAME} has no sim/${APP}.json"; exit 1; }
+          [ "$(jq -r '.app' "$config")" = "$APP" ] || { echo "::error::${config}'s app is not ${APP}"; exit 1; }
+
+          upstream=$(jq -r '.upstream' "$config")
+          echo "$upstream" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || { echo "::error::bad upstream"; exit 1; }
+          java=$(jq -r '.javaVersion // "21"' "$config")
+          echo "$java" | grep -Eq '^[0-9]{2}$' || { echo "::error::javaVersion '$java' is not a major version"; exit 1; }
+          keep=$(jq -r '.keepReleases // 5' "$config")
+          echo "$keep" | grep -Eq '^([3-9]|10)$' || { echo "::error::keepReleases is 3 to 10"; exit 1; }
+          # Every device is one sim.coo.ee knows how to run an APK on.
+          jq -e '.apks | length > 0 and (keys - ["phone","watch","tv","car","glimmer","xr","quest"] | length == 0)' \
+            "$config" >/dev/null || { echo "::error::apks names a device sim.coo.ee does not run"; exit 1; }
+          # Gradle task paths only: no flags, no init scripts.
+          jq -e '.tasks | length > 0 and all(test("^:[A-Za-z0-9_:-]+$"))' "$config" >/dev/null \
+            || { echo "::error::tasks must be Gradle task paths like :app:assembleDebug"; exit 1; }
+
+          {
+            echo "upstream=${upstream}"
+            echo "ref=$(jq -r '.ref // "main"' "$config")"
+            echo "java=${java}"
+            echo "keep=${keep}"
+            echo "tasks=$(jq -r '.tasks | join(" ")' "$config")"
+          } >> "$GITHUB_OUTPUT"
+          jq -r '.apks | to_entries[] | "\(.key)\t\(.value)"' "$config" > "$RUNNER_TEMP/apks.tsv"
+
+      - name: Check out ${{ steps.read.outputs.upstream }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.read.outputs.upstream }}
+          ref: ${{ steps.read.outputs.ref }}
+          path: upstream
+          persist-credentials: false
+
+      - name: Record the upstream commit
+        id: upstream
+        run: echo "sha=$(git -C upstream rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # A four-app Gradle build of a large project needs more than the runner's free disk.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /usr/local/.ghcup \
+            /usr/share/swift /usr/local/share/powershell /opt/hostedtoolcache/CodeQL
+          df -h "$GITHUB_WORKSPACE"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.read.outputs.java }}
+
+      - name: Build
+        working-directory: upstream
+        env:
+          TASKS: ${{ steps.read.outputs.tasks }}
+        run: |
+          set -euo pipefail
+          # TASKS is validated above as task paths alone; word-splitting it is intended.
+          # shellcheck disable=SC2086
+          ./gradlew --no-daemon --stacktrace $TASKS
+
+      - name: Collect the APKs
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          while IFS=$'\t' read -r device pattern; do
+            # The pattern is a path under the upstream checkout; exactly one APK must match it.
+            mapfile -t found < <(cd upstream && compgen -G "$pattern" || true)
+            [ "${#found[@]}" -eq 1 ] || {
+              echo "::error::${device}: '${pattern}' matched ${#found[@]} files: ${found[*]:-none}"
+              exit 1
+            }
+            cp "upstream/${found[0]}" "out/${APP}-${device}.apk"
+          done < "$RUNNER_TEMP/apks.tsv"
+          ls -l out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.app }}-apks
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    # Only `main` publishes: a dispatch on another branch tries a configuration out.
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    # Nothing in this repository is written; the release goes to the output repository with
+    # ARTIFACTS_TOKEN. This repository is not checked out: nothing here reads it.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.app }}-apks
+          path: out
+
+      - name: Check the APKs
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          # Read, never run: each file is a zip with a binary manifest and dex, under sim.coo.ee's
+          # upload cap, named for this app. sim.coo.ee checks them again on its side.
+          shopt -s nullglob
+          files=(out/*)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::no APKs"; exit 1; }
+          for f in "${files[@]}"; do
+            name=$(basename "$f")
+            echo "$name" | grep -Eq "^${APP}-(phone|watch|tv|car|glimmer|xr|quest)\.apk$" \
+              || { echo "::error::unexpected file ${name}"; exit 1; }
+            [ "$(stat -c %s "$f")" -le $((512 * 1024 * 1024)) ] || { echo "::error::${name} is over 512 MB"; exit 1; }
+            listing=$(unzip -Z1 "$f")
+            grep -qx 'AndroidManifest.xml' <<<"$listing" || { echo "::error::${name} has no manifest"; exit 1; }
+            grep -Eqx 'classes[0-9]*\.dex' <<<"$listing" || { echo "::error::${name} has no dex"; exit 1; }
+            echo "${name}: $(sha256sum "$f" | cut -c1-64)"
+          done
+
+      - name: Release to ${{ env.ARTIFACT_REPOSITORY }}
+        env:
+          GH_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}
+          APP: ${{ inputs.app }}
+          UPSTREAM: ${{ needs.build.outputs.upstream }}
+          SHA: ${{ needs.build.outputs.sha }}
+          KEEP: ${{ needs.build.outputs.keep }}
+        run: |
+          set -euo pipefail
+          [ -n "$GH_TOKEN" ] || {
+            echo "::error::ARTIFACTS_TOKEN is not set. It must be a fine-grained PAT with Contents:" \
+              "Read and write on ${ARTIFACT_REPOSITORY}, stored as a repository secret here."
+            exit 1
+          }
+          prefix="sim-${APP}-"
+          short="${SHA:0:7}"
+          releases=$(gh api "repos/${ARTIFACT_REPOSITORY}/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name | startswith(\"${prefix}\"))] | sort_by(.created_at) | reverse | map(.tag_name)")
+
+          # The upstream has not moved since the last release: nothing to publish.
+          if jq -e --arg s "-${short}" 'any(.[]; endswith($s))' <<<"$releases" >/dev/null; then
+            echo "::notice::${UPSTREAM}@${short} is already released; nothing to do"
+            exit 0
+          fi
+
+          # A plain tag (letters, digits, . _ + -), as sim.coo.ee requires; its version selector
+          # shows it.
+          tag="${prefix}$(date -u +%Y%m%d)-${short}"
+          gh release create "$tag" out/*.apk \
+            --repo "$ARTIFACT_REPOSITORY" \
+            --target main \
+            --title "${APP} ${short} ($(date -u +%F))" \
+            --notes "APKs of ${UPSTREAM}@${SHA}, built by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} for sim.coo.ee's ${APP} app. Build output of a third-party project: not reviewed, not signed for release."
+          echo "released ${tag}"
+
+          # Keep the newest KEEP releases of this app (sim.coo.ee offers the newest 3).
+          jq -r --argjson keep "$KEEP" '.[($keep - 1):][]' <<<"$releases" | while read -r old; do
+            [ -n "$old" ] || continue
+            echo "deleting ${old}"
+            gh release delete "$old" --repo "$ARTIFACT_REPOSITORY" --cleanup-tag --yes
+          done
+
+      - name: Summary
+        env:
+          APP: ${{ inputs.app }}
+          UPSTREAM: ${{ needs.build.outputs.upstream }}
+          SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          {
+            echo "### ${APP} for sim.coo.ee"
+            echo
+            echo "- built from \`${UPSTREAM}@${SHA}\`"
+            echo "- released to [${ARTIFACT_REPOSITORY}](https://github.com/${ARTIFACT_REPOSITORY}/releases)"
+            echo "- run at https://sim.coo.ee/simulator/${APP} once sim-web fetches it (every 30 minutes)"
+          } >> "$GITHUB_STEP_SUMMARY"
