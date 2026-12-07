@@ -1,0 +1,36 @@
+{
+  "app": "home-assistant",
+  "upstream": "home-assistant/android",
+  "ref": "main",
+  "javaVersion": "25",
+  "tasks": [
+    ":app:assembleMinimalDebug",
+    ":wear:assembleDebug",
+    ":automotive:assembleMinimalDebug"
+  ],
+  "apks": {
+    "phone": "app/build/outputs/apk/minimal/debug/app-minimal-debug.apk",
+    "tv": "app/build/outputs/apk/minimal/debug/app-minimal-debug.apk",
+    "watch": "wear/build/outputs/apk/debug/wear-debug.apk",
+    "car": "automotive/build/outputs/apk/minimal/debug/automotive-minimal-debug.apk"
+  },
+  "properties": {
+    "abis": "x86_64",
+    "noStrictMode": ""
+  },
+  "copy": [
+    {
+      "from": ".github/mock-google-services.json",
+      "to": "app/google-services.json"
+    },
+    {
+      "from": ".github/mock-google-services.json",
+      "to": "wear/google-services.json"
+    },
+    {
+      "from": ".github/mock-google-services.json",
+      "to": "automotive/google-services.json"
+    }
+  ],
+  "notes": "Home Assistant companion app, minimal flavor (no Play services): phone (also offered as TV, which its launcher declares), Wear OS and Android Automotive. The mock google-services.json the repository ships is copied into place, as its own CI does; abis=x86_64 keeps one ABI."
+}

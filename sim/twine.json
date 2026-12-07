@@ -1,0 +1,13 @@
+{
+  "app": "twine",
+  "upstream": "msasikanth/twine",
+  "ref": "main",
+  "javaVersion": "21",
+  "tasks": [
+    ":androidApp:assembleFossDebug"
+  ],
+  "apks": {
+    "phone": "androidApp/build/outputs/apk/foss/debug/androidApp-foss-debug.apk"
+  },
+  "notes": "Flavors (dimension 'version'): full, foss; build types debug (.debug suffix), staging, release. Use fossDebug: the 'twine.isFoss' property auto-defaults to true when any requested task name contains 'Foss', which drops Bugsnag, RevenueCat and Play Review deps from shared/core modules - no -P needed. (fullDebug would also build; Bugsnag start is skipped in debug and BUGSNAG_API_KEY env defaults to empty.) Release signing references release/reader.jks + passwords, not used for debug. jvmToolchain(21), upstream CI zulu 21. Gradle 9.6.1, Kotlin 2.4.21. Extra repos: jitpack.io, jetbrains intellij-r"
+}

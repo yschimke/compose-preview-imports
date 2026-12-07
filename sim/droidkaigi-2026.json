@@ -1,0 +1,13 @@
+{
+  "app": "droidkaigi-2026",
+  "upstream": "DroidKaigi/conference-app-2026",
+  "ref": "main",
+  "javaVersion": "21",
+  "tasks": [
+    ":app-android:assembleDevDebug"
+  ],
+  "apks": {
+    "phone": "app-android/build/outputs/apk/dev/debug/app-android-dev-debug.apk"
+  },
+  "notes": "Flavors (dimension environment): dev (.dev suffix, includes :feature:debug and preview images) / prod. Gradle 9.4.1, gradle-daemon-jvm.properties toolchainVersion=21, jvmToolchain(21). No ABI splits. The default server environment is Staging (staging-api.droidkaigi.jp); Production is ssot-api.droidkaigi.jp; a Fake environment (no network, placehold.jp images) is selectable in the dev debug menu. Image hosts for real data are not visible in source (they come from API responses), so sessionize.com and githubusercontent.com are guesses. No wear/tv module."
+}

@@ -1,0 +1,15 @@
+{
+  "app": "peopleinspace",
+  "upstream": "joreilly/PeopleInSpace",
+  "ref": "main",
+  "javaVersion": "17",
+  "tasks": [
+    ":app:assembleDebug",
+    ":wearApp:assembleDebug"
+  ],
+  "apks": {
+    "phone": "app/build/outputs/apk/debug/app-debug.apk",
+    "watch": "wearApp/build/outputs/apk/debug/wearApp-debug.apk"
+  },
+  "notes": "Modules: app (phone), wearApp (standalone Wear OS app), plus desktop/web/backend/mcp-server (not needed). Phone and wear share applicationId dev.johnoreilly.peopleinspace; no debug suffix; default debug keystore. No google-services. jvmToolchain(17) in app/wearApp/common/db, no foojay -> use JDK 17 (upstream CI: zulu 17). Data via people-in-space-proxy.ew.r.appspot.com (astronaut images mostly thespacedevs-prod.nyc3.digitaloceanspaces.com, some hardcoded nypost/biography URLs), ISS position api.wheretheiss.at, osmdroid map tiles from openstreetmap.org. Phone app also includes Glance widgets an"
+}

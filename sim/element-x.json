@@ -1,0 +1,13 @@
+{
+  "app": "element-x",
+  "upstream": "element-hq/element-x-android",
+  "ref": "develop",
+  "javaVersion": "21",
+  "tasks": [
+    ":app:assembleFdroidDebug"
+  ],
+  "apks": {
+    "phone": "app/build/outputs/apk/fdroid/debug/app-fdroid-universal-debug.apk"
+  },
+  "notes": "Flavors (dimension store): gplay (default) / fdroid; build types debug(.debug)/release/nightly. The nightly signing config references env/-P values but defaults to the committed signature/nightly.keystore, so configuration does not fail. Debug signs with committed app/signature/debug.keystore. google-services plugin is commented out. JDK 21 from Versions.JAVA_VERSION via jvmToolchain. Repos include jitpack.io and a GitHub-releases ivy repo (only for -nightly SDK versions). No wear module."
+}

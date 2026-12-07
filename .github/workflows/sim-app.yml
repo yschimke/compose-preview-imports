@@ -16,8 +16,9 @@ name: Build a simulator app
 #
 # The security shape is import.yml's, for the same reason (docs/SECURITY.md):
 #
-#   build    — checks out the THIRD-PARTY repository and runs its Gradle build, with
-#              `permissions: contents: read` and no secret. Its only output is an uploaded artifact.
+#   config   — reads sim/<app>.json (contents: read) and hands it on as plain strings.
+#   build    — clones the THIRD-PARTY repository anonymously and runs its Gradle build, with
+#              `permissions: {}` and no secret. Its only output is an uploaded artifact.
 #   publish  — downloads that artifact, checks each file is an APK, and creates the release in
 #              yschimke/compose-preview-imports-out with ARTIFACTS_TOKEN. It runs NO third-party
 #              code, and it is the only job that sees that secret.
@@ -59,21 +60,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # Reads sim/<app>.json from the commit this run is on. Split out so the build job below needs no
+  # token at all: it gets its configuration as plain strings.
+  config:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    # Read-only, and no secret: this job runs the upstream's build scripts.
     permissions:
       contents: read
     outputs:
       upstream: ${{ steps.read.outputs.upstream }}
-      sha: ${{ steps.upstream.outputs.sha }}
+      ref: ${{ steps.read.outputs.ref }}
+      java: ${{ steps.read.outputs.java }}
       keep: ${{ steps.read.outputs.keep }}
+      tasks: ${{ steps.read.outputs.tasks }}
+      apks: ${{ steps.read.outputs.apks }}
+      directory: ${{ steps.read.outputs.directory }}
+      properties: ${{ steps.read.outputs.properties }}
+      copies: ${{ steps.read.outputs.copies }}
+      config: ${{ steps.read.outputs.config }}
     steps:
       - name: Check out the configuration
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: config
           persist-credentials: false
 
       - name: Read sim/${{ inputs.app }}.json
@@ -83,45 +90,80 @@ jobs:
         run: |
           set -euo pipefail
           echo "$APP" | grep -Eq '^[a-z0-9][a-z0-9-]{0,62}$' || { echo "::error::bad app id '$APP'"; exit 1; }
-          config="config/sim/${APP}.json"
-          test -f "$config" || { echo "::error::${GITHUB_REF_NAME} has no sim/${APP}.json"; exit 1; }
+          config="sim/${APP}.json"
+          test -f "$config" || { echo "::error::${GITHUB_REF_NAME} has no ${config}"; exit 1; }
           [ "$(jq -r '.app' "$config")" = "$APP" ] || { echo "::error::${config}'s app is not ${APP}"; exit 1; }
 
           upstream=$(jq -r '.upstream' "$config")
           echo "$upstream" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || { echo "::error::bad upstream"; exit 1; }
+          ref=$(jq -r '.ref // "main"' "$config")
+          echo "$ref" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$' || { echo "::error::bad ref"; exit 1; }
           java=$(jq -r '.javaVersion // "21"' "$config")
           echo "$java" | grep -Eq '^[0-9]{2}$' || { echo "::error::javaVersion '$java' is not a major version"; exit 1; }
+          # The Gradle build's directory inside the upstream, for a repository of several projects
+          # (android/compose-samples). Tasks run there and APK paths are relative to it.
+          directory=$(jq -r '.directory // "."' "$config")
+          echo "$directory" | grep -Eq '^[A-Za-z0-9_.-][A-Za-z0-9_./-]{0,199}$' && ! echo "$directory" | grep -q '\.\.' \
+            || { echo "::error::bad directory '$directory'"; exit 1; }
           keep=$(jq -r '.keepReleases // 5' "$config")
           echo "$keep" | grep -Eq '^([3-9]|10)$' || { echo "::error::keepReleases is 3 to 10"; exit 1; }
-          # Every device is one sim.coo.ee knows how to run an APK on.
-          jq -e '.apks | length > 0 and (keys - ["phone","watch","tv","car","glimmer","xr","quest"] | length == 0)' \
-            "$config" >/dev/null || { echo "::error::apks names a device sim.coo.ee does not run"; exit 1; }
+          # Every device is one sim.coo.ee knows how to run an APK on, and every pattern a relative
+          # path inside the checkout.
+          jq -e '.apks | length > 0 and (keys - ["phone","watch","tv","car","glimmer","xr","quest"] | length == 0)
+                 and all(.[]; test("^[A-Za-z0-9_./*-]+$") and (startswith("/") | not) and (contains("..") | not))' \
+            "$config" >/dev/null || { echo "::error::apks names a device sim.coo.ee does not run, or a bad path"; exit 1; }
           # Gradle task paths only: no flags, no init scripts.
           jq -e '.tasks | length > 0 and all(test("^:[A-Za-z0-9_:-]+$"))' "$config" >/dev/null \
             || { echo "::error::tasks must be Gradle task paths like :app:assembleDebug"; exit 1; }
 
+          # Gradle project properties (-Pname=value), for a build that is switched by one (an ABI
+          # filter, a CI mode). Names and values are plain tokens: no spaces, quotes or flags.
+          jq -e '(.properties // {}) | (keys | all(test("^[A-Za-z][A-Za-z0-9_.-]{0,99}$")))
+                 and ([.[]] | all(type == "string" and test("^[A-Za-z0-9_.,:=/+-]{0,200}$")))' "$config" >/dev/null \
+            || { echo "::error::properties must map plain names to plain string values"; exit 1; }
+          # Files the upstream ships that its build expects elsewhere, copied before Gradle runs
+          # (Home Assistant's mock google-services.json, as its own CI does). Both ends are relative
+          # paths inside the Gradle root.
+          jq -e '(.copy // []) | all(.from and .to and ([.from, .to] | all(test("^[A-Za-z0-9_.][A-Za-z0-9_./-]{0,199}$") and (contains("..") | not))))' \
+            "$config" >/dev/null || { echo "::error::copy entries are {from, to} relative paths"; exit 1; }
+
           {
             echo "upstream=${upstream}"
-            echo "ref=$(jq -r '.ref // "main"' "$config")"
+            echo "ref=${ref}"
             echo "java=${java}"
             echo "keep=${keep}"
             echo "tasks=$(jq -r '.tasks | join(" ")' "$config")"
+            echo "apks=$(jq -c '.apks' "$config")"
+            echo "directory=${directory}"
+            echo "properties=$(jq -r '(.properties // {}) | to_entries | map("-P\(.key)=\(.value)") | join(" ")' "$config")"
+            echo "copies=$(jq -c '.copy // []' "$config")"
+            # Identifies the build configuration in the release key, so a changed configuration
+            # publishes even when the upstream has not moved.
+            echo "config=$(jq -cS 'del(.notes)' "$config" | sha256sum | cut -c1-7)"
           } >> "$GITHUB_OUTPUT"
-          jq -r '.apks | to_entries[] | "\(.key)\t\(.value)"' "$config" > "$RUNNER_TEMP/apks.tsv"
 
-      - name: Check out ${{ steps.read.outputs.upstream }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ steps.read.outputs.upstream }}
-          ref: ${{ steps.read.outputs.ref }}
-          path: upstream
-          persist-credentials: false
-
-      - name: Record the upstream commit
+  build:
+    needs: config
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # No token and no secret: this job runs the upstream's build scripts. The upstream is public and
+    # cloned anonymously with plain git, so nothing here needs a permission.
+    permissions: {}
+    outputs:
+      sha: ${{ steps.upstream.outputs.sha }}
+    steps:
+      - name: Clone ${{ needs.config.outputs.upstream }}
         id: upstream
-        run: echo "sha=$(git -C upstream rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        env:
+          UPSTREAM: ${{ needs.config.outputs.upstream }}
+          REF: ${{ needs.config.outputs.ref }}
+        run: |
+          set -euo pipefail
+          git init -q upstream
+          git -C upstream -c credential.helper= fetch -q --depth 1 "https://github.com/${UPSTREAM}.git" "$REF"
+          git -C upstream checkout -q FETCH_HEAD
+          echo "sha=$(git -C upstream rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # A four-app Gradle build of a large project needs more than the runner's free disk.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /usr/local/.ghcup \
@@ -131,32 +173,41 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: ${{ steps.read.outputs.java }}
+          java-version: ${{ needs.config.outputs.java }}
 
       - name: Build
-        working-directory: upstream
+        working-directory: upstream/${{ needs.config.outputs.directory }}
         env:
-          TASKS: ${{ steps.read.outputs.tasks }}
+          TASKS: ${{ needs.config.outputs.tasks }}
+          PROPERTIES: ${{ needs.config.outputs.properties }}
+          COPIES: ${{ needs.config.outputs.copies }}
         run: |
           set -euo pipefail
-          # TASKS is validated above as task paths alone; word-splitting it is intended.
+          jq -r '.[] | "\(.from)\t\(.to)"' <<<"$COPIES" | while IFS=$'\t' read -r from to; do
+            mkdir -p "$(dirname "$to")"
+            cp "$from" "$to"
+          done
+          # TASKS and PROPERTIES are validated above as plain tokens; word-splitting is intended.
           # shellcheck disable=SC2086
-          ./gradlew --no-daemon --stacktrace $TASKS
+          ./gradlew --no-daemon --stacktrace $PROPERTIES $TASKS
 
       - name: Collect the APKs
         env:
           APP: ${{ inputs.app }}
+          APKS: ${{ needs.config.outputs.apks }}
+          DIR: ${{ needs.config.outputs.directory }}
         run: |
           set -euo pipefail
           mkdir -p out
+          jq -r 'to_entries[] | "\(.key)\t\(.value)"' <<<"$APKS" > "$RUNNER_TEMP/apks.tsv"
           while IFS=$'\t' read -r device pattern; do
             # The pattern is a path under the upstream checkout; exactly one APK must match it.
-            mapfile -t found < <(cd upstream && compgen -G "$pattern" || true)
+            mapfile -t found < <(cd "upstream/${DIR}" && compgen -G "$pattern" || true)
             [ "${#found[@]}" -eq 1 ] || {
               echo "::error::${device}: '${pattern}' matched ${#found[@]} files: ${found[*]:-none}"
               exit 1
             }
-            cp "upstream/${found[0]}" "out/${APP}-${device}.apk"
+            cp "upstream/${DIR}/${found[0]}" "out/${APP}-${device}.apk"
           done < "$RUNNER_TEMP/apks.tsv"
           ls -l out
 
@@ -168,7 +219,7 @@ jobs:
           retention-days: 3
 
   publish:
-    needs: build
+    needs: [config, build]
     # Only `main` publishes: a dispatch on another branch tries a configuration out.
     if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
@@ -187,7 +238,7 @@ jobs:
           APP: ${{ inputs.app }}
         run: |
           set -euo pipefail
-          # Read, never run: each file is a zip with a binary manifest and dex, under sim.coo.ee's
+          # Read, never run: each file is a zip with a binary manifest and dex or resources, under sim.coo.ee's
           # upload cap, named for this app. sim.coo.ee checks them again on its side.
           shopt -s nullglob
           files=(out/*)
@@ -199,7 +250,9 @@ jobs:
             [ "$(stat -c %s "$f")" -le $((512 * 1024 * 1024)) ] || { echo "::error::${name} is over 512 MB"; exit 1; }
             listing=$(unzip -Z1 "$f")
             grep -qx 'AndroidManifest.xml' <<<"$listing" || { echo "::error::${name} has no manifest"; exit 1; }
-            grep -Eqx 'classes[0-9]*\.dex' <<<"$listing" || { echo "::error::${name} has no dex"; exit 1; }
+            # Code, or resources alone: a Watch Face Format face is a codeless APK (hasCode=false).
+            grep -Eqx 'classes[0-9]*\.dex|resources\.arsc' <<<"$listing" \
+              || { echo "::error::${name} has neither dex nor resources"; exit 1; }
             echo "${name}: $(sha256sum "$f" | cut -c1-64)"
           done
 
@@ -207,9 +260,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}
           APP: ${{ inputs.app }}
-          UPSTREAM: ${{ needs.build.outputs.upstream }}
+          UPSTREAM: ${{ needs.config.outputs.upstream }}
           SHA: ${{ needs.build.outputs.sha }}
-          KEEP: ${{ needs.build.outputs.keep }}
+          KEEP: ${{ needs.config.outputs.keep }}
+          CONFIG: ${{ needs.config.outputs.config }}
         run: |
           set -euo pipefail
           [ -n "$GH_TOKEN" ] || {
@@ -222,15 +276,17 @@ jobs:
           releases=$(gh api "repos/${ARTIFACT_REPOSITORY}/releases?per_page=100" \
             --jq "[.[] | select(.tag_name | startswith(\"${prefix}\"))] | sort_by(.created_at) | reverse | map(.tag_name)")
 
-          # The upstream has not moved since the last release: nothing to publish.
-          if jq -e --arg s "-${short}" 'any(.[]; endswith($s))' <<<"$releases" >/dev/null; then
-            echo "::notice::${UPSTREAM}@${short} is already released; nothing to do"
+          # Neither the upstream nor this app's configuration has changed since a release:
+          # nothing to publish.
+          key="-${short}-${CONFIG}"
+          if jq -e --arg s "$key" 'any(.[]; endswith($s))' <<<"$releases" >/dev/null; then
+            echo "::notice::${UPSTREAM}@${short} with configuration ${CONFIG} is already released"
             exit 0
           fi
 
           # A plain tag (letters, digits, . _ + -), as sim.coo.ee requires; its version selector
           # shows it.
-          tag="${prefix}$(date -u +%Y%m%d)-${short}"
+          tag="${prefix}$(date -u +%Y%m%d)${key}"
           gh release create "$tag" out/*.apk \
             --repo "$ARTIFACT_REPOSITORY" \
             --target main \
@@ -248,7 +304,7 @@ jobs:
       - name: Summary
         env:
           APP: ${{ inputs.app }}
-          UPSTREAM: ${{ needs.build.outputs.upstream }}
+          UPSTREAM: ${{ needs.config.outputs.upstream }}
           SHA: ${{ needs.build.outputs.sha }}
         run: |
           {

@@ -1,0 +1,13 @@
+{
+  "app": "kotlinconf",
+  "upstream": "JetBrains/kotlinconf-app",
+  "ref": "main",
+  "javaVersion": "21",
+  "tasks": [
+    ":app:androidApp:assembleDebug"
+  ],
+  "apks": {
+    "phone": "app/androidApp/build/outputs/apk/debug/androidApp-debug.apk"
+  },
+  "notes": "No flavors. API base: https://kotlinconf-app-prod.labs.jb.gg (staging kotlin-conf-staging.labs.jb.gg); speaker images likely from sessionize.com. jvmToolchain(21) in shared/core modules, Android jvmTarget 11. No Wear OS module in the repo (none found). No ABI splits."
+}

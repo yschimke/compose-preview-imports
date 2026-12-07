@@ -1,0 +1,13 @@
+{
+  "app": "bikeshare",
+  "upstream": "joreilly/BikeShare",
+  "ref": "main",
+  "javaVersion": "17",
+  "tasks": [
+    ":androidApp:assembleDebug"
+  ],
+  "apks": {
+    "phone": "androidApp/build/outputs/apk/debug/androidApp-debug.apk"
+  },
+  "notes": "No wear/tv module (modules: androidApp, common, ios-export, compose-desktop, compose-web, sqlite-wasm-worker). No google-services plugin. Debug has no applicationIdSuffix and uses the default AGP debug keystore; release signing reads optional keystore.properties (absent is tolerated). common uses kotlin jvmToolchain(17) with no foojay resolver, so JDK 17 must be installed (upstream CI: zulu 17). Gradle 9.6.1, AGP 9.1.1, Kotlin 2.5.0-Beta2. App depends on ML Kit GenAI agent + AppFunctions (minSdk 26); these need on-device AICore/Play services only for the AI feature. Data from api.citybik.es, m"
+}

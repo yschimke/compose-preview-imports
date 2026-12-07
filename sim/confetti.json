@@ -1,0 +1,15 @@
+{
+  "app": "confetti",
+  "upstream": "joreilly/Confetti",
+  "ref": "main",
+  "javaVersion": "17",
+  "tasks": [
+    ":androidApp:assembleDebug",
+    ":wearApp:assembleDebug"
+  ],
+  "apks": {
+    "phone": "androidApp/build/outputs/apk/debug/androidApp-debug.apk",
+    "watch": "wearApp/build/outputs/apk/debug/wearApp-debug.apk"
+  },
+  "notes": "Confetti on phone and Wear OS. Its automotiveApp module is not in settings.gradle.kts upstream, so there is no car build yet."
+}

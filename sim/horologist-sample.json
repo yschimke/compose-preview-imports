@@ -1,0 +1,13 @@
+{
+  "app": "horologist-sample",
+  "upstream": "google/horologist",
+  "ref": "main",
+  "javaVersion": "21",
+  "tasks": [
+    ":sample:assembleDebug"
+  ],
+  "apks": {
+    "watch": "sample/build/outputs/apk/debug/sample-debug.apk"
+  },
+  "notes": "Single Gradle build at repo root (~60 modules; all are configured, only the needed ones compile). gradle/gradle-daemon-jvm.properties pins toolchainVersion=21 (no download URLs, no foojay plugin) so JDK 21 must be the JAVA_HOME. Upstream build.yml uses JDK 21. Debug build type has applicationIdSuffix '.debug'; debug signing = AGP default. No flavors, no ABI splits, no google-services plugin. Settings apply com.gradle.develocity plugin (build scans not published unless --scan). Plugin ee.schimke.composeai.preview resolved from Gradle Plugin Portal. Only remote resource is an album-art image on "
+}
