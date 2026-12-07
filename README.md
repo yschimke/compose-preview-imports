@@ -390,6 +390,44 @@ has absorbed gets noticed and deleted.
 A patch is a step toward an upstream pull request, not a fork. Each one is tracked by an issue here
 until it is either merged upstream and deleted, or declined and justified in `notes`.
 
+## Simulator apps
+
+The same runners also build whole apps for [sim.coo.ee](https://sim.coo.ee), the browser-hosted
+Android simulator. A simulator app is `sim/<app>.json`, separate from the imports: it names an
+upstream, the Gradle tasks that assemble its APKs, and where each form factor's APK lands.
+
+```json
+{
+  "app": "pocketcasts",
+  "upstream": "Automattic/pocket-casts-android",
+  "ref": "main",
+  "javaVersion": "21",
+  "tasks": [":app:assembleDebugProd", ":wear:assembleDebugProd"],
+  "apks": {
+    "phone": "app/build/outputs/apk/debugProd/*.apk",
+    "watch": "wear/build/outputs/apk/debugProd/*.apk"
+  },
+  "keepReleases": 5
+}
+```
+
+`apks` keys are sim.coo.ee's devices: `phone`, `watch`, `tv`, `car`, `glimmer`, `xr`, `quest`.
+[`sim-app.yml`](.github/workflows/sim-app.yml) builds one app with no write scope and no secret,
+then a separate job that runs none of its code releases the APKs to
+`yschimke/compose-preview-imports-out` as `sim-<app>-<yyyymmdd>-<sha7>`, with the assets
+`<app>-<device>.apk`. It skips the release when the upstream commit is already released, and keeps
+the newest `keepReleases`. [`refresh-sim-apps.yml`](.github/workflows/refresh-sim-apps.yml) runs it
+for every app weekly (Wednesdays 04:40 UTC) and when a push to `main` changes `sim/`.
+
+Nothing here writes to sim.coo.ee. Its operator registers the app with this release stream as its
+source, and sim-web fetches it every 30 minutes:
+
+```json
+{"release": {"repository": "yschimke/compose-preview-imports-out",
+             "phoneAsset": "pocketcasts-phone.apk", "watchAsset": "pocketcasts-watch.apk",
+             "carAsset": "pocketcasts-car.apk", "tvAsset": "pocketcasts-tv.apk", "versions": 3}}
+```
+
 ## What this repository does not claim
 
 Importing a project is not an endorsement of it.

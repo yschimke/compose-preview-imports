@@ -1,0 +1,20 @@
+{
+  "app": "pocketcasts",
+  "upstream": "Automattic/pocket-casts-android",
+  "ref": "main",
+  "javaVersion": "21",
+  "tasks": [
+    ":app:assembleDebugProd",
+    ":wear:assembleDebugProd",
+    ":automotive:assembleDebugProd",
+    ":tv:assembleDebugProd"
+  ],
+  "apks": {
+    "phone": "app/build/outputs/apk/debugProd/*.apk",
+    "watch": "wear/build/outputs/apk/debugProd/*.apk",
+    "car": "automotive/build/outputs/apk/debugProd/*.apk",
+    "tv": "tv/build/outputs/apk/debugProd/*.apk"
+  },
+  "keepReleases": 5,
+  "notes": "Pocket Casts for Android on every form factor it ships: the phone app, Wear OS, Android Automotive and Android TV, for the pocketcasts app on sim.coo.ee. debugProd is the upstream's own debuggable build against the production servers (*.pocketcasts.com), signed with the repository's checked-in debug keystore, so Discover and search work without an account; sim.coo.ee lets the app reach pocketcasts.com and nothing else Automattic runs. Licence: MPL-2.0."
+}

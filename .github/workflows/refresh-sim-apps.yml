@@ -1,0 +1,62 @@
+name: Refresh simulator apps
+
+# Rebuilds every simulator app (sim/<app>.json on `main`) on a schedule, so the APKs sim.coo.ee
+# runs follow each upstream's main. A schedule fires on the default branch's head only.
+
+on:
+  schedule:
+    # Wednesdays 04:40 UTC: weekly, after refresh-imports.yml's 02:20 sweep, and off the hour.
+    - cron: '40 4 * * 3'
+  # Merging a new or changed sim/<app>.json builds it straight away.
+  push:
+    branches: [main]
+    paths:
+      - 'sim/**'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: refresh-sim-apps
+  cancel-in-progress: false
+
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      apps: ${{ steps.read.outputs.apps }}
+      empty: ${{ steps.read.outputs.empty }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the registry
+        id: read
+        run: |
+          set -euo pipefail
+          apps=$(find sim -maxdepth 1 -name '*.json' -type f 2>/dev/null \
+            | sort | xargs -r jq -r '.app' | jq -R . | jq -sc .)
+          echo "apps=${apps}" >> "$GITHUB_OUTPUT"
+          if [ "$apps" = "[]" ]; then echo "empty=true"; else echo "empty=false"; fi >> "$GITHUB_OUTPUT"
+
+  refresh:
+    needs: registry
+    if: ${{ needs.registry.outputs.empty == 'false' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        app: ${{ fromJSON(needs.registry.outputs.apps) }}
+    # The ceiling for sim-app.yml, whose jobs all ask for read: the release is written with
+    # ARTIFACTS_TOKEN, not this token.
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sim-app.yml
+    with:
+      app: ${{ matrix.app }}
+      publish: true
+    secrets:
+      ARTIFACTS_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}

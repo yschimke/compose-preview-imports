@@ -37,8 +37,8 @@ code executes at that moment, and the design assumes it is hostile:
 
 Keeping the write credentials and the foreign code in **different jobs** is the part that matters.
 One credential in these workflows can write anywhere, and the imported build never holds it:
-`ARTIFACTS_TOKEN`, a fine-grained PAT scoped to the output repository alone, in the two jobs that
-write there — `import.yml`'s `publish` and `catalog-registry.yml`'s `sync`. Neither runs imported
+`ARTIFACTS_TOKEN`, a fine-grained PAT scoped to the output repository alone, in the jobs that
+write there — `import.yml`'s `publish`, `sim-app.yml`'s `publish` and `catalog-registry.yml`'s `sync`. Neither runs imported
 code. No job here writes to this repository at all.
 
 The output repository is a boundary of its own. Before it existed the delivery branches were pushed
@@ -54,7 +54,7 @@ cannot change what this repository builds, or how.
 | --- | --- |
 | Clone a public upstream project | **None.** Public clones need no authentication, and the upstream fetch clears any credential helper so it cannot pick one up. |
 | Read the output repository's earlier branches during a render | **None.** It is public, and the render job is never handed a credential for it. |
-| Push `design-artifacts/<slug>`, and the registry document, to `yschimke/compose-preview-imports-out` | `ARTIFACTS_TOKEN` — a fine-grained PAT with `Contents: Read and write` on that repository **only**, stored as a repository secret here. Used by `import.yml`'s `publish` and `catalog-registry.yml`'s `sync`; never exported to a job that runs imported code. |
+| Push `design-artifacts/<slug>`, and the registry document, to `yschimke/compose-preview-imports-out` | `ARTIFACTS_TOKEN` — a fine-grained PAT with `Contents: Read and write` on that repository **only**, stored as a repository secret here. Used by `import.yml`'s `publish`, `sim-app.yml`'s `publish` (simulator app releases) and `catalog-registry.yml`'s `sync`; never exported to a job that runs imported code. |
 | Clone a **private** upstream project | A fine-grained PAT with `Contents: Read` on those named repositories only, stored as a repository secret and passed to the upstream checkout step's `token:` input — never exported to the build environment. |
 
 No credential is used to clone an upstream today, because every import is a public repository.
