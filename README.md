@@ -394,7 +394,8 @@ until it is either merged upstream and deleted, or declined and justified in `no
 
 The same runners also build whole apps for [sim.coo.ee](https://sim.coo.ee), the browser-hosted
 Android simulator. A simulator app is `sim/<app>.json`, separate from the imports: it names an
-upstream, the Gradle tasks that assemble its APKs, and where each form factor's APK lands.
+upstream, the Gradle tasks that assemble its APKs (or, for a Flutter app, its Flutter SDK), and
+where each form factor's APK lands.
 
 ```json
 {
@@ -416,6 +417,23 @@ Optional fields: `directory`, the Gradle root inside the upstream (each android/
 its own build); `properties`, Gradle `-P` properties as plain name/value strings; and `copy`, files the
 upstream ships that its build expects elsewhere, as `{"from", "to"}` paths inside the Gradle root
 (Home Assistant's mock `google-services.json`, as its own CI copies it).
+
+A Flutter app has a `flutter` block in place of `tasks`, and is built with `flutter build apk --debug
+--target-platform android-x64`: the simulator runs only Flutter debug builds, on Flutter's Linux
+embedder engine for the SDK's engine revision, and sim.coo.ee's guest holds one revision
+(`FLUTTER_ENGINE_REVISION` in preview-coo-ee's `deploy/sim/versions.env`). So `version` is the SDK
+on that revision and moves with that pin; `sha256` is the SDK archive's, from Flutter's
+`releases_linux.json`; and `dependencyOverrides` (optional) become a `pubspec_overrides.yaml`.
+
+```json
+"flutter": {
+  "version": "3.47.9",
+  "sha256": "25ed8c3c29d51a7353f2a944310b478af8214920639524b19c50a19e6c044c5a",
+  "dependencyOverrides": {"path_provider_android": "2.2.23"}
+},
+"apks": {"phone": "build/app/outputs/flutter-apk/app-debug.apk"}
+```
+
 [`sim-app.yml`](.github/workflows/sim-app.yml) builds one app in a job with no token and no secret,
 then a separate job that runs none of its code releases the APKs to
 `yschimke/compose-preview-imports-out` as `sim-<app>-<yyyymmdd>-<sha7>-<config7>`, with the assets

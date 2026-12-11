@@ -17,7 +17,8 @@ name: Build a simulator app
 # The security shape is import.yml's, for the same reason (docs/SECURITY.md):
 #
 #   config   — reads sim/<app>.json (contents: read) and hands it on as plain strings.
-#   build    — clones the THIRD-PARTY repository anonymously and runs its Gradle build, with
+#   build    — clones the THIRD-PARTY repository anonymously and runs its Gradle build (or, for a
+#              Flutter app, `flutter build apk` with a checksum-pinned SDK), with
 #              `permissions: {}` and no secret. Its only output is an uploaded artifact.
 #   publish  — downloads that artifact, checks each file is an APK, and creates the release in
 #              yschimke/compose-preview-imports-out with ARTIFACTS_TOKEN. It runs NO third-party
@@ -77,6 +78,9 @@ jobs:
       properties: ${{ steps.read.outputs.properties }}
       copies: ${{ steps.read.outputs.copies }}
       config: ${{ steps.read.outputs.config }}
+      flutter: ${{ steps.read.outputs.flutter }}
+      flutter_sha256: ${{ steps.read.outputs.flutter_sha256 }}
+      overrides: ${{ steps.read.outputs.overrides }}
     steps:
       - name: Check out the configuration
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,9 +116,29 @@ jobs:
           jq -e '.apks | length > 0 and (keys - ["phone","watch","tv","car","glimmer","xr","quest"] | length == 0)
                  and all(.[]; test("^[A-Za-z0-9_./*-]+$") and (startswith("/") | not) and (contains("..") | not))' \
             "$config" >/dev/null || { echo "::error::apks names a device sim.coo.ee does not run, or a bad path"; exit 1; }
-          # Gradle task paths only: no flags, no init scripts.
-          jq -e '.tasks | length > 0 and all(test("^:[A-Za-z0-9_:-]+$"))' "$config" >/dev/null \
-            || { echo "::error::tasks must be Gradle task paths like :app:assembleDebug"; exit 1; }
+          # A Flutter app is built by the Flutter tool, not by Gradle tasks: `flutter build apk
+          # --debug` for x86_64 (the simulator runs Flutter debug builds only, on Linux x86_64, with
+          # the Linux engine of the SDK's revision; preview-coo-ee pins that engine as
+          # FLUTTER_ENGINE_REVISION, so `version` moves with it). The SDK archive is checked against
+          # its SHA-256 from Flutter's releases_linux.json, and `dependencyOverrides` become a
+          # pubspec_overrides.yaml (pub's own mechanism, leaving pubspec.yaml as it is).
+          flutter=$(jq -r '.flutter.version // ""' "$config")
+          flutter_sha256=""
+          overrides="{}"
+          if [ -n "$flutter" ]; then
+            echo "$flutter" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::flutter.version '$flutter' is not x.y.z"; exit 1; }
+            flutter_sha256=$(jq -r '.flutter.sha256 // ""' "$config")
+            echo "$flutter_sha256" | grep -Eq '^[0-9a-f]{64}$' || { echo "::error::flutter.sha256 must pin the SDK archive"; exit 1; }
+            jq -e '(.flutter.dependencyOverrides // {}) | (keys | all(test("^[a-z][a-z0-9_]{0,63}$")))
+                   and ([.[]] | all(type == "string" and test("^[0-9][0-9A-Za-z.+-]{0,39}$")))' "$config" >/dev/null \
+              || { echo "::error::flutter.dependencyOverrides must map package names to plain versions"; exit 1; }
+            jq -e 'has("tasks") | not' "$config" >/dev/null || { echo "::error::a Flutter app has no Gradle tasks"; exit 1; }
+            overrides=$(jq -c '.flutter.dependencyOverrides // {}' "$config")
+          else
+            # Gradle task paths only: no flags, no init scripts.
+            jq -e '.tasks | length > 0 and all(test("^:[A-Za-z0-9_:-]+$"))' "$config" >/dev/null \
+              || { echo "::error::tasks must be Gradle task paths like :app:assembleDebug"; exit 1; }
+          fi
 
           # Gradle project properties (-Pname=value), for a build that is switched by one (an ABI
           # filter, a CI mode). Names and values are plain tokens: no spaces, quotes or flags.
@@ -132,7 +156,10 @@ jobs:
             echo "ref=${ref}"
             echo "java=${java}"
             echo "keep=${keep}"
-            echo "tasks=$(jq -r '.tasks | join(" ")' "$config")"
+            echo "tasks=$(jq -r '(.tasks // []) | join(" ")' "$config")"
+            echo "flutter=${flutter}"
+            echo "flutter_sha256=${flutter_sha256}"
+            echo "overrides=${overrides}"
             echo "apks=$(jq -c '.apks' "$config")"
             echo "directory=${directory}"
             echo "properties=$(jq -r '(.properties // {}) | to_entries | map("-P\(.key)=\(.value)") | join(" ")' "$config")"
@@ -175,7 +202,46 @@ jobs:
           distribution: temurin
           java-version: ${{ needs.config.outputs.java }}
 
+      - name: Install Flutter ${{ needs.config.outputs.flutter }}
+        if: ${{ needs.config.outputs.flutter != '' }}
+        env:
+          FLUTTER_VERSION: ${{ needs.config.outputs.flutter }}
+          FLUTTER_SHA256: ${{ needs.config.outputs.flutter_sha256 }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/flutter.tar.xz"
+          curl -fsSL --proto '=https' -o "$archive" \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+          echo "${FLUTTER_SHA256}  ${archive}" | sha256sum -c -
+          tar xf "$archive" -C "$RUNNER_TEMP"
+          rm "$archive"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics
+          echo "engine $(cat "$RUNNER_TEMP/flutter/bin/internal/engine.version")"
+
+      - name: Build (Flutter)
+        if: ${{ needs.config.outputs.flutter != '' }}
+        working-directory: upstream/${{ needs.config.outputs.directory }}
+        env:
+          OVERRIDES: ${{ needs.config.outputs.overrides }}
+          COPIES: ${{ needs.config.outputs.copies }}
+        run: |
+          set -euo pipefail
+          jq -r '.[] | "\(.from)\t\(.to)"' <<<"$COPIES" | while IFS=$'\t' read -r from to; do
+            mkdir -p "$(dirname "$to")"
+            cp "$from" "$to"
+          done
+          if [ "$OVERRIDES" != "{}" ]; then
+            [ ! -e pubspec_overrides.yaml ] || { echo "::error::the upstream ships pubspec_overrides.yaml"; exit 1; }
+            # Validated above as package names and plain versions.
+            { echo "dependency_overrides:"; jq -r 'to_entries[] | "  \(.key): \(.value)"' <<<"$OVERRIDES"; } \
+              > pubspec_overrides.yaml
+            cat pubspec_overrides.yaml
+          fi
+          flutter build apk --debug --target-platform android-x64
+
       - name: Build
+        if: ${{ needs.config.outputs.flutter == '' }}
         working-directory: upstream/${{ needs.config.outputs.directory }}
         env:
           TASKS: ${{ needs.config.outputs.tasks }}
