@@ -1,0 +1,17 @@
+{
+  "app": "wonderous",
+  "upstream": "gskinnerTeam/flutter-wonderous-app",
+  "ref": "main",
+  "javaVersion": "17",
+  "flutter": {
+    "version": "3.47.9",
+    "sha256": "25ed8c3c29d51a7353f2a944310b478af8214920639524b19c50a19e6c044c5a",
+    "dependencyOverrides": {
+      "path_provider_android": "2.2.23"
+    }
+  },
+  "apks": {
+    "phone": "build/app/outputs/flutter-apk/app-debug.apk"
+  },
+  "notes": "Flutter app (MIT). Built as a debug APK for x86_64: the simulator runs a Flutter debug build's Dart kernel on Flutter's Linux embedder engine, and sim.coo.ee's guest holds that engine for exactly one revision (preview-coo-ee deploy/sim/versions.env FLUTTER_ENGINE_REVISION, 89c39edf..., Flutter 3.47.9), so flutter.version must move with that pin. 3.47.x is what the upstream's own CI uses; 3.50 needs Gradle 9.3.1 and the upstream's wrapper is 8.14.4. path_provider_android is held at 2.2.23, the last Pigeon release: 2.3+ goes through package:jni, whose native init crashes the simulator's JVM (android-simulator docs/design/SIMULATOR_FLUTTER.md). Offline: its content is bundled; maps, webview and YouTube pages render nothing (no Play services maps, no platform views). Needs android-simulator with FlutterEngines (android-simulator#511)."
+}
