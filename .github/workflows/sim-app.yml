@@ -374,8 +374,11 @@ jobs:
           }
           prefix="sim-${APP}-"
           short="${SHA:0:7}"
+          # This app's releases only: sim-<app>-<yyyymmdd>-..., matched whole, so one app's id that
+          # begins another's (confetti, confetti-sdui) never lists, or prunes, the other's releases.
           releases=$(gh api "repos/${ARTIFACT_REPOSITORY}/releases?per_page=100" \
-            --jq "[.[] | select(.tag_name | startswith(\"${prefix}\"))] | sort_by(.created_at) | reverse | map(.tag_name)")
+            | jq --arg app "$APP" '[.[] | select(.tag_name | test("^sim-" + $app + "-[0-9]{8}-"))]
+                                   | sort_by(.created_at) | reverse | map(.tag_name)')
 
           # Neither the upstream nor this app's configuration has changed since a release:
           # nothing to publish.
