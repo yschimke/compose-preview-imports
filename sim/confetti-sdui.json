@@ -1,0 +1,16 @@
+{
+  "app": "confetti-sdui",
+  "upstream": "joreilly/Confetti",
+  "ref": "main",
+  "refresh": "daily",
+  "javaVersion": "17",
+  "tasks": [
+    ":androidApp:assembleSduiDebug",
+    ":wearApp:assembleSduiDebug"
+  ],
+  "apks": {
+    "phone": "androidApp/build/outputs/apk/sduiDebug/androidApp-sduiDebug.apk",
+    "watch": "wearApp/build/outputs/apk/sduiDebug/wearApp-sduiDebug.apk"
+  },
+  "notes": "Confetti's sduiDebug build: debug plus Livery's server-driven UI (RemoteCompose documents from its bundled catalogs), phone and Wear OS."
+}

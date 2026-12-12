@@ -1,12 +1,18 @@
 name: Refresh simulator apps
 
-# Rebuilds every simulator app (sim/<app>.json on `main`) on a schedule, so the APKs sim.coo.ee
-# runs follow each upstream's main. A schedule fires on the default branch's head only.
+# Rebuilds simulator apps (sim/<app>.json on `main`) on a schedule, so the APKs sim.coo.ee runs
+# follow each upstream's main. A schedule fires on the default branch's head only.
+#
+# The schedule runs daily. An app with `"refresh": "daily"` is refreshed every day; every app is on
+# Wednesdays, on a push that changes sim/, and on a dispatch. An app whose upstream commit and
+# configuration are already released is not rebuilt (sim-app.yml checks before building), so a
+# refresh of an app that has not moved costs seconds.
 
 on:
   schedule:
-    # Wednesdays 04:40 UTC: weekly, after refresh-imports.yml's 02:20 sweep, and off the hour.
-    - cron: '40 4 * * 3'
+    # Daily 04:40 UTC: after refresh-imports.yml's 02:20 sweep, and off the hour. Daily apps every
+    # day, every app on Wednesdays.
+    - cron: '40 4 * * *'
   # Merging a new or changed sim/<app>.json builds it straight away.
   push:
     branches: [main]
@@ -35,10 +41,17 @@ jobs:
 
       - name: Read the registry
         id: read
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          # A scheduled run on any day but Wednesday refreshes only the daily apps.
+          filter='.'
+          if [ "$EVENT" = "schedule" ] && [ "$(date -u +%u)" != "3" ]; then
+            filter='select(.refresh == "daily")'
+          fi
           apps=$(find sim -maxdepth 1 -name '*.json' -type f 2>/dev/null \
-            | sort | xargs -r jq -r '.app' | jq -R . | jq -sc .)
+            | sort | xargs -r jq -r "${filter} | .app" | jq -R . | jq -sc .)
           echo "apps=${apps}" >> "$GITHUB_OUTPUT"
           if [ "$apps" = "[]" ]; then echo "empty=true"; else echo "empty=false"; fi >> "$GITHUB_OUTPUT"
 
