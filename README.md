@@ -417,6 +417,7 @@ Optional fields: `directory`, the Gradle root inside the upstream (each android/
 its own build); `properties`, Gradle `-P` properties as plain name/value strings; and `copy`, files the
 upstream ships that its build expects elsewhere, as `{"from", "to"}` paths inside the Gradle root
 (Home Assistant's mock `google-services.json`, as its own CI copies it).
+`refresh`, `weekly` (the default) or `daily`, sets how often the schedule rebuilds it.
 
 A Flutter app has a `flutter` block in place of `tasks`, and is built with `flutter build apk --debug
 --target-platform android-x64`: the simulator runs only Flutter debug builds, on Flutter's Linux
@@ -437,9 +438,11 @@ on that revision and moves with that pin; `sha256` is the SDK archive's, from Fl
 [`sim-app.yml`](.github/workflows/sim-app.yml) builds one app in a job with no token and no secret,
 then a separate job that runs none of its code releases the APKs to
 `yschimke/compose-preview-imports-out` as `sim-<app>-<yyyymmdd>-<sha7>-<config7>`, with the assets
-`<app>-<device>.apk`. It skips the release when that upstream commit and configuration are already released, and keeps
-the newest `keepReleases`. [`refresh-sim-apps.yml`](.github/workflows/refresh-sim-apps.yml) runs it
-for every app weekly (Wednesdays 04:40 UTC) and when a push to `main` changes `sim/`.
+`<app>-<device>.apk`. When that upstream commit and configuration are already released it skips
+the build as well as the release (it reads the upstream's head with `git ls-remote` first), and it
+keeps the newest `keepReleases`. [`refresh-sim-apps.yml`](.github/workflows/refresh-sim-apps.yml)
+runs daily at 04:40 UTC: apps with `"refresh": "daily"` every day, every app on Wednesdays, and every
+app when a push to `main` changes `sim/` or on a dispatch.
 
 Nothing here writes to sim.coo.ee. Its operator registers the app with this release stream as its
 source, and sim-web fetches it every 30 minutes:

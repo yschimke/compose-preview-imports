@@ -2,6 +2,7 @@
   "app": "confetti",
   "upstream": "joreilly/Confetti",
   "ref": "main",
+  "refresh": "daily",
   "javaVersion": "17",
   "tasks": [
     ":androidApp:assembleDebug",

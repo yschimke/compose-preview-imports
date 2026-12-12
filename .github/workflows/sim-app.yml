@@ -81,6 +81,7 @@ jobs:
       flutter: ${{ steps.read.outputs.flutter }}
       flutter_sha256: ${{ steps.read.outputs.flutter_sha256 }}
       overrides: ${{ steps.read.outputs.overrides }}
+      released: ${{ steps.released.outputs.released }}
     steps:
       - name: Check out the configuration
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,6 +110,8 @@ jobs:
           directory=$(jq -r '.directory // "."' "$config")
           echo "$directory" | grep -Eq '^[A-Za-z0-9_.-][A-Za-z0-9_./-]{0,199}$' && ! echo "$directory" | grep -q '\.\.' \
             || { echo "::error::bad directory '$directory'"; exit 1; }
+          jq -e '(.refresh // "weekly") | . == "weekly" or . == "daily"' "$config" >/dev/null \
+            || { echo "::error::refresh is weekly or daily"; exit 1; }
           keep=$(jq -r '.keepReleases // 5' "$config")
           echo "$keep" | grep -Eq '^([3-9]|10)$' || { echo "::error::keepReleases is 3 to 10"; exit 1; }
           # Every device is one sim.coo.ee knows how to run an APK on, and every pattern a relative
@@ -166,11 +169,43 @@ jobs:
             echo "copies=$(jq -c '.copy // []' "$config")"
             # Identifies the build configuration in the release key, so a changed configuration
             # publishes even when the upstream has not moved.
-            echo "config=$(jq -cS 'del(.notes)' "$config" | sha256sum | cut -c1-7)"
+            echo "config=$(jq -cS 'del(.notes, .refresh)' "$config" | sha256sum | cut -c1-7)"
           } >> "$GITHUB_OUTPUT"
+
+      # Checked before building, not only before releasing: a scheduled refresh of an upstream that
+      # has not moved then costs seconds, not a Gradle build. The upstream's head is read with plain
+      # git (it is public) and the output repository's releases with this job's read-only token
+      # (it is public too). publish checks again against the commit build actually checked out.
+      - name: Is ${{ steps.read.outputs.upstream }}@${{ steps.read.outputs.ref }} already released?
+        id: released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ inputs.app }}
+          UPSTREAM: ${{ steps.read.outputs.upstream }}
+          REF: ${{ steps.read.outputs.ref }}
+          CONFIG: ${{ steps.read.outputs.config }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          released=false
+          # A build-only dispatch always builds: it is trying a configuration out.
+          if [ "$PUBLISH" = "true" ]; then
+            sha=$(git -c credential.helper= ls-remote "https://github.com/${UPSTREAM}.git" \
+              "refs/heads/${REF}" "refs/tags/${REF}" | head -n1 | cut -c1-40)
+            if [ -n "$sha" ]; then
+              key="-${sha:0:7}-${CONFIG}"
+              tags=$(gh api "repos/${ARTIFACT_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name' || true)
+              if grep -Eq "^sim-${APP}-[0-9]{8}${key}\$" <<<"$tags"; then
+                released=true
+                echo "::notice::${UPSTREAM}@${sha:0:7} with configuration ${CONFIG} is already released; not building"
+              fi
+            fi
+          fi
+          echo "released=${released}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: config
+    if: ${{ needs.config.outputs.released != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # No token and no secret: this job runs the upstream's build scripts. The upstream is public and
@@ -339,8 +374,11 @@ jobs:
           }
           prefix="sim-${APP}-"
           short="${SHA:0:7}"
+          # This app's releases only: sim-<app>-<yyyymmdd>-..., matched whole, so one app's id that
+          # begins another's (confetti, confetti-sdui) never lists, or prunes, the other's releases.
           releases=$(gh api "repos/${ARTIFACT_REPOSITORY}/releases?per_page=100" \
-            --jq "[.[] | select(.tag_name | startswith(\"${prefix}\"))] | sort_by(.created_at) | reverse | map(.tag_name)")
+            | jq --arg app "$APP" '[.[] | select(.tag_name | test("^sim-" + $app + "-[0-9]{8}-"))]
+                                   | sort_by(.created_at) | reverse | map(.tag_name)')
 
           # Neither the upstream nor this app's configuration has changed since a release:
           # nothing to publish.
