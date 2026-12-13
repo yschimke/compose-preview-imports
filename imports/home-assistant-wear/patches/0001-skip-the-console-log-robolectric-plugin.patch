@@ -1,0 +1,7 @@
+diff --git a/testing-unit/src/main/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin b/testing-unit/src/main/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
+deleted file mode 100644
+index fae4106..0000000
+--- a/testing-unit/src/main/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
++++ /dev/null
+@@ -1 +0,0 @@
+-io.homeassistant.companion.android.testing.unit.ConsoleLogRobolectricPlugin
