@@ -1,0 +1,14 @@
+diff --git a/Jetcaster/mobile/build.gradle.kts b/Jetcaster/mobile/build.gradle.kts
+index b2070bf..e42add6 100644
+--- a/Jetcaster/mobile/build.gradle.kts
++++ b/Jetcaster/mobile/build.gradle.kts
+@@ -125,6 +125,9 @@ dependencies {
+     implementation(libs.androidx.hilt.navigation.compose)
+     implementation(libs.hilt.android)
+     ksp(libs.hilt.compiler)
++    // Hilt 2.59.2 reads class metadata with kotlin-metadata-jvm 2.2, which refuses the Kotlin 2.4
++    // metadata on the build's classpath; a newer reader on the processor path accepts it.
++    ksp("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.10")
+ 
+     // Compose
+     implementation(libs.androidx.activity.compose)

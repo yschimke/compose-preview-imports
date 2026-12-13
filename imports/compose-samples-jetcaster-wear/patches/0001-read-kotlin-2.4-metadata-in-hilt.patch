@@ -1,0 +1,14 @@
+diff --git a/Jetcaster/wear/build.gradle b/Jetcaster/wear/build.gradle
+index 7164136..b883fbb 100644
+--- a/Jetcaster/wear/build.gradle
++++ b/Jetcaster/wear/build.gradle
+@@ -126,6 +126,9 @@ dependencies {
+     implementation(libs.androidx.hilt.navigation.compose)
+     implementation(libs.hilt.android)
+     ksp(libs.hilt.compiler)
++    // Hilt 2.59.2 reads class metadata with kotlin-metadata-jvm 2.2, which refuses the Kotlin 2.4
++    // metadata on the build's classpath; a newer reader on the processor path accepts it.
++    ksp("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.10")
+ 
+     // Preview Tooling
+     implementation libs.androidx.compose.ui.tooling.preview
