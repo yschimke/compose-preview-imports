@@ -1,0 +1,28 @@
+diff --git a/app/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin b/app/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
+deleted file mode 100644
+index af8b4f2..0000000
+--- a/app/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
++++ /dev/null
+@@ -1 +0,0 @@
+-io.homeassistant.companion.android.util.TestStateResetRobolectricPlugin
+diff --git a/common/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin b/common/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
+deleted file mode 100644
+index 2d415fe..0000000
+--- a/common/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
++++ /dev/null
+@@ -1 +0,0 @@
+-io.homeassistant.companion.android.common.util.TestStateResetRobolectricPlugin
+diff --git a/testing-unit/src/main/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin b/testing-unit/src/main/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
+deleted file mode 100644
+index fae4106..0000000
+--- a/testing-unit/src/main/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
++++ /dev/null
+@@ -1 +0,0 @@
+-io.homeassistant.companion.android.testing.unit.ConsoleLogRobolectricPlugin
+diff --git a/wear/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin b/wear/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
+deleted file mode 100644
+index af8b4f2..0000000
+--- a/wear/src/test/resources/META-INF/services/org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin
++++ /dev/null
+@@ -1 +0,0 @@
+-io.homeassistant.companion.android.util.TestStateResetRobolectricPlugin
