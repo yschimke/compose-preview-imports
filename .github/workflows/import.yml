@@ -466,7 +466,7 @@ jobs:
     needs: config
     permissions:
       contents: write
-    uses: yschimke/compose-ai-tools/.github/workflows/design-artifacts-reusable.yml@5ac13d17cfc44434b1a886cd68aba05cd1bbda4f # main
+    uses: yschimke/compose-ai-tools/.github/workflows/design-artifacts-reusable.yml@325d283fccc07cc167dbaa222c2f87b3eba97a6e # main
     with:
       system: ${{ inputs.slug }}
       # Generated branches live in the output repository. The render jobs READ its earlier
