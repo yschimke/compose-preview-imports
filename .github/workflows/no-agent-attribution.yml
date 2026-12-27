@@ -23,6 +23,6 @@ jobs:
     name: Reject agent attribution
     runs-on: ubuntu-latest
     steps:
-      - uses: yschimke/renovate-config/.github/actions/no-agent-attribution@8b256dc83370649c0b65db0713c855f1948772c6 # main
+      - uses: yschimke/renovate-config/.github/actions/no-agent-attribution@7f15a0942f25185c1a0620e185e899c64edbefb6 # main
         with:
           pr: ${{ inputs.pr }}
